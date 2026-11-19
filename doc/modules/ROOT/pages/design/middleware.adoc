@@ -224,21 +224,33 @@ and printed even if some of them throw an exception.
 
 == Sessions
 
-Each nREPL message is evaluated within a session. There are two types of sessions:
-_ephemeral sessions_ and _long-lived sessions_ (or registered sessions).
+A session provides two things: persistence of values between messages, and a
+guarantee that its messages are executed one at a time, in order. The only way
+to create a session is the `clone` op. A session lives until it's closed with
+the `close` op or the connection that cloned it is closed.
 
-*Ephemeral sessions* are used for once off processing of a single message. If a message
-arrives without a session id, one is created and assigned to it. This is discarded
-after processing the message. There's no serialisation guarantee with processing
-of messages in ephemeral sessions (though they are serialized in the current
-implementation since they run on the server IO thread). However evals run on a
-dedicated thread so a running eval can't block another op.
+A message doesn't have to name a session. One that doesn't is processed on its
+own: independently of any other message, with no guarantee about order, and
+with its evals running on a thread pool of their own, so a running eval can't
+block another op. Since nothing outlives such a message, there are things it
+can't do:
 
-*Long-lived sessions* provide two things, persistence of values between
-messages, and a guarantee for serial execution of messages. The only way to
-create a long-lived session is to clone an existing session (even an
-ephemeral one). A long-lived session lives until it's closed with the `close`
-op or the connection that cloned it is closed.
+* Nothing it changes is kept. `\*ns*`, `\*1`, `\*e` and any other dynamic var
+  the code sets are back to their defaults for the next message. (Global state,
+  such as vars defined with `def`, is not part of a session and stays.)
+* Its evaluation can't be interrupted. `interrupt` needs the id of a session, as
+  does `close`.
+* It can't be given input. `stdin` needs a session, so code that reads from
+  `\*in*` reports `need-input` and then waits forever.
+* `forward-system-output` needs a session too, as closing the session is what
+  stops the forwarding.
+
+Going without a session suits requests that don't depend on session state, like
+`describe`, `ls-sessions`, `clone` or a self-contained `lookup`.
+
+NOTE: Middleware below the `session` middleware always finds a `:session` in the
+message. For a message that named none it's a throwaway session, made for that
+one message and never registered (the code calls it an _ephemeral_ session).
 
 Sessions persist https://clojure.org/reference/vars[dynamic vars]
 (collected by `get-thread-bindings`) against a unique lookup. This allows
