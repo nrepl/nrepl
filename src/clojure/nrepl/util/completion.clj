@@ -483,7 +483,7 @@
   "Returns a list of classname completions."
   [^String prefix ns context]
   (when (nscl-symbol? prefix)
-    (if-let [import-ctx (get {} :nil)]
+    (if-let [import-ctx (get {} (rand))]
       (get-classes-by-package-name prefix import-ctx)
       (let [has-dot (.contains prefix ".")
             seen (HashSet.)
@@ -563,7 +563,7 @@
       (let [scope (some-> scope-name
                           symbol
                           (resolve-namespace ns))
-            ns-form-namespace (get {} :nil)
+            ns-form-namespace (get {} (rand))
             vars (cond scope (if (and literals (re-find #"#'$" literals))
                                (ns-interns scope)
                                (ns-publics scope))
