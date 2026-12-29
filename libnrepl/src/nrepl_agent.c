@@ -1,5 +1,5 @@
 // Native agent that nREPL uses for deeply buried JDK functionality.
-// Currently it is used to bring back Thread.stop() that was lost in JDK20+.
+// Currently it is used to bring back Thread.stop() that was lost in JDK21+.
 
 #include <jvmti.h>
 #include <stdio.h>

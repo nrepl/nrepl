@@ -63,7 +63,7 @@
 (defn- try-stop-thread [^Thread t]
   (cond
     (<= misc/java-version 19) (deprecated-thread-stop t)
-    ;; Since JDK20, Thread.stop() no longer works. We must resort to using
+    ;; Since JDK21, Thread.stop() no longer works. We must resort to using
     ;; JVMTI native agent which luckily still supports Stop Thread command.
     ;; Whether this is more dangerous than calling Thread.stop() in earlier
     ;; JDKs is unknown, but assume the worst and never use this if you can't
@@ -71,7 +71,7 @@
     (misc/jvmti-agent-enabled?) (jvmti-stop-thread t)
 
     (not (misc/attach-self-enabled?))
-    (misc/log "Cannot stop thread on JDK20+ without -Djdk.attach.allowAttachSelf"
+    (misc/log "Cannot stop thread on JDK21+ without -Djdk.attach.allowAttachSelf"
               "enabled, see https://docs.nrepl.org/nrepl/installation.html#jvmti.")))
 
 (def ^:private force-stop-delay-ms 5000)
