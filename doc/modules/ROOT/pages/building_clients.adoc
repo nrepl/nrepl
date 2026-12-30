@@ -37,9 +37,10 @@ A typical message exchange between a client and a server would be:
 * Server responds with the appropriate messages (e.g. `value` and `out`). Eventually a message with
 status `done` signals that the `eval` message has been fully processed.
 
-NOTE: If you don't pass a session explicitly to some op, the server is supposed to create
-a transient (one-off) session on the fly. That's fine for most ops, as they don't interact
-with the session state, but it's generally a bad idea for user evaluations.
+NOTE: A request doesn't have to name a session, but one that doesn't is handled
+on its own, with nothing carried over to the next request. That's fine for ops
+that don't touch session state, but it's a bad idea for user evaluations, and
+some ops don't work without a session at all. See <<requests-without-a-session>> below.
 
 The reference nREPL implementation bundles a
 https://github.com/nrepl/nrepl/blob/master/src/clojure/nrepl/cmdline.clj[simple command-line client implementation]
@@ -59,23 +60,41 @@ that holds dynamic variable bindings (`\*ns*`, `\*1`, `\*e`, `\*out*`, etc.)
 and persists them across messages. Understanding session lifecycle is important
 for building well-behaved clients.
 
-=== Session types
+=== Requests without a session
 
-nREPL has two kinds of sessions:
+A session is created by the `clone` op and stays alive until it's closed with
+the `close` op, or until the connection (transport) that created it is closed.
+It has a dedicated thread, its evaluations can be interrupted, and it keeps
+dynamic bindings from one evaluation to the next (e.g. changing `\*ns*` in one
+eval is visible in the next).
 
-* *Persistent sessions* are created by the `clone` op and remain alive until
-  explicitly closed with the `close` op, or until the connection (transport)
-  which created them is closed. They have a dedicated thread, support
-  interruption, and persist dynamic bindings across evaluations (e.g. changing
-  `\*ns*` in one eval is visible in the next).
+A request with no `:session` gets none of that. The server handles it in
+isolation and forgets everything about it once it's done. What that means for
+each op:
 
-* *Ephemeral sessions* are created automatically when a message arrives without
-  a `:session` ID. They exist only for the duration of that single message --
-  dynamic binding changes are not preserved. Ephemeral sessions cannot be
-  interrupted.
+[cols="1,3"]
+|===
+| Op | Without a session
 
-For user-facing evaluations, always use a persistent session. Ephemeral sessions
-are fine for stateless operations like `describe` or `ls-sessions`.
+| `describe`, `ls-sessions`, `clone`
+| Work the same.
+
+| `eval`, `load-file`
+| Run, but nothing the code sets (`\*ns*`, `\*1`, `\*e`, other dynamic vars)
+  is there for the next request, the evaluation can't be interrupted, and code
+  that reads from `\*in*` waits forever, as there is no way to answer its
+  `need-input`.
+
+| `completions`, `lookup`
+| Work, resolving against the default namespace (`user`) unless the request has
+  an `:ns`.
+
+| `interrupt`, `close`, `stdin`, `forward-system-output`
+| Fail with the `unknown-session` status.
+|===
+
+For user-facing evaluations, always use a session. Going without one is fine for
+stateless operations like `describe` or `ls-sessions`.
 
 === Lifecycle
 
